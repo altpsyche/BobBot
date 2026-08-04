@@ -28,6 +28,8 @@
 // If the manifest is missing, the tab shows a "manifest not found — restart
 // the bridge" message and lists nothing.
 // --------------------------------------------------------------------------- //
+namespace
+{
 struct FToolEntry
 {
 	FString Name;
@@ -203,6 +205,7 @@ static const FApiGroup GApiGroups[] = {
 };
 
 static const int32 GNumApiGroups = UE_ARRAY_COUNT(GApiGroups);
+}  // anonymous namespace
 
 /** Total tool count from the runtime manifest. Recomputed each call so a
  *  later-arriving manifest (bridge restart) replaces a missing-manifest 0. */

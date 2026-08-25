@@ -21,6 +21,8 @@ import bob_platform
 _process = None
 _log_file = None
 _lock = threading.Lock()
+# Held for the whole of start(). _lock only guards _process reads and writes.
+_start_lock = threading.Lock()
 
 _HEALTH_RETRIES = 30
 _HEALTH_DELAY = 1.0
@@ -230,7 +232,25 @@ def _kill_port(port):
 # Start / Stop / Status
 # --------------------------------------------------------------------------- #
 def start():
-    """Ensure venv, launch HTTP bridge, and wait for it to become healthy."""
+    """Ensure venv, launch HTTP bridge, and wait for it to become healthy.
+
+    Only one start runs at a time. Four callers ask for the bridge (module
+    startup, the status monitor's reconnect, the Connect tab, the Welcome tab),
+    and two overlapping starts both saw a free port and both spawned: the loser
+    died with "address already in use" and truncated the winner's log. A caller
+    that arrives while a start is in flight gets the current health back rather
+    than waiting, because the status monitor calls this on the game thread.
+    """
+    if not _start_lock.acquire(False):
+        _log("Start already in progress; skipping duplicate request.")
+        return _health_check(_get_port())
+    try:
+        return _start_impl()
+    finally:
+        _start_lock.release()
+
+
+def _start_impl():
     global _process
 
     with _lock:
@@ -269,8 +289,12 @@ def start():
             _kill_port(port)
         except Exception as e:
             _log("WARNING: could not kill stale bridge: {}".format(e))
-        import time as _t
-        _t.sleep(1.0)  # Give the OS a moment to release the port
+        # Wait for the port to actually free up instead of guessing at a
+        # sleep: a kill that lands slowly used to leave the spawn racing it.
+        for _ in range(20):
+            if not _health_check(port):
+                break
+            time.sleep(0.25)
 
     # Run bridge using venv Python (bridge has SO_REUSEADDR for instant rebind)
     venv_python = _get_venv_python()

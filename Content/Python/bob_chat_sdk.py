@@ -185,8 +185,9 @@ def set_thinking_mode(mode, budget=None):
     """Set extended thinking mode. Reconnects client on next message (resume preserves session).
 
     Args:
-        mode: 'disabled', 'enabled', or 'adaptive'.
-        budget: Token budget for 'enabled' mode (defaults to current value or 10000).
+        mode: 'disabled' or 'adaptive'. 'enabled' is accepted and behaves as
+            adaptive, since current models reject a fixed thinking budget.
+        budget: Ignored, kept for callers that still pass it.
     """
     if mode not in ("disabled", "enabled", "adaptive"):
         return
@@ -205,9 +206,9 @@ def set_effort(level):
     """Set effort level. Reconnects client on next message (resume preserves session).
 
     Args:
-        level: 'low', 'medium', 'high', or 'max'.
+        level: 'low', 'medium', 'high', 'xhigh', or 'max'.
     """
-    if level not in ("low", "medium", "high", "max"):
+    if level not in ("low", "medium", "high", "xhigh", "max"):
         return
     os.environ["BOB_EFFORT"] = level
     with bob_sdk_events._lock:

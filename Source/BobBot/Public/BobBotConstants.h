@@ -228,11 +228,25 @@ namespace UI
 // =========================================================================== //
 // Model name constants
 // =========================================================================== //
+// Claude Code model aliases, not API ids. The bundled CLI resolves each alias
+// to the current model in that tier, so the panel does not go stale when a new
+// model ships. Keep this list and BuildModelDropdown in step.
 namespace ModelNames
 {
-	inline const TCHAR* Sonnet = TEXT("sonnet");
+	inline const TCHAR* Fable  = TEXT("fable");
 	inline const TCHAR* Opus   = TEXT("opus");
+	inline const TCHAR* Sonnet = TEXT("sonnet");
 	inline const TCHAR* Haiku  = TEXT("haiku");
+}
+
+// =========================================================================== //
+// Chat panel
+// =========================================================================== //
+namespace Chat
+{
+	// How far off the bottom of the log still counts as "at the bottom" when
+	// deciding whether to keep following new messages.
+	inline constexpr float StickToBottomSlackPx = 12.f;
 }
 
 } // namespace BobBot

@@ -5,9 +5,10 @@ Contains the tool category system (overrides, prefix matching),
 auto-approve logic, and the permission decision bridge for C++.
 """
 
-import os
 import itertools
 import threading
+
+import bob_platform
 
 
 # --------------------------------------------------------------------------- #
@@ -90,7 +91,11 @@ def _is_auto_approved(category):
         "code_exec": "BOB_AUTO_APPROVE_CODE_EXEC",
     }
     key = env_map.get(category, "")
-    return os.environ.get(key, "0") == "1"
+    if not key:
+        return False
+    # Live read: the panel's auto-approve checkboxes reach Python through
+    # setenv after os.environ was already frozen. See bob_platform.live_env.
+    return bob_platform.live_env(key, "0") == "1"
 
 
 # --------------------------------------------------------------------------- #

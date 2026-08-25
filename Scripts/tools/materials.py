@@ -75,6 +75,117 @@ else:
 """)
 
     @mcp.tool()
+    def connect_material_expressions(material_path: str, from_expression_name: str,
+                                     from_output_name: str, to_expression_name: str,
+                                     to_input_name: str) -> str:
+        """Wire one material expression's output to another expression's input.
+        from_output_name is usually '' for the default output. to_input_name is the
+        named input pin on the target expression, e.g. 'A' or 'B' on a Multiply.
+        Call get_material_graph first to read expression names and input pin names.
+        Sits beside connect_material_to_property, which wires an expression to a
+        root material property instead of to another expression."""
+        return _exec(f"""
+import unreal
+mat_path = {_safe(material_path)}
+from_name = {_safe(from_expression_name)}
+from_out = {_safe(from_output_name)}
+to_name = {_safe(to_expression_name)}
+to_in = {_safe(to_input_name)}
+mat = unreal.EditorAssetLibrary.load_asset(mat_path)
+if mat is None:
+    print("ERROR: Material '" + mat_path + "' not found")
+else:
+    # Material.Expressions is protected on UE 5.1+; the reflection-backed getter
+    # is the same one connect_material_to_property uses to resolve names.
+    all_exprs = unreal.BobBotLib.get_material_expressions(mat)
+    from_expr = None
+    to_expr = None
+    for expr in all_exprs:
+        if expr.get_name() == from_name:
+            from_expr = expr
+        if expr.get_name() == to_name:
+            to_expr = expr
+    if from_expr is None or to_expr is None:
+        print("ERROR: Expression not found. from='" + from_name + "' found=" + str(from_expr is not None) +
+              ", to='" + to_name + "' found=" + str(to_expr is not None))
+        print("Available expressions:")
+        for expr in all_exprs:
+            print(f"  {{expr.get_name()}} ({{expr.get_class().get_name()}})")
+    else:
+        result = unreal.MaterialEditingLibrary.connect_material_expressions(from_expr, from_out, to_expr, to_in)
+        if result:
+            unreal.MaterialEditingLibrary.recompile_material(mat)
+            print(f"Connected {{from_expr.get_name()}} -> {{to_expr.get_name()}}." + (to_in or "(default input)"))
+        else:
+            print("ERROR: Failed to connect (check the output and input pin names with get_material_graph)")
+""")
+
+    @mcp.tool()
+    def create_material_function(name: str, path: str = "/Game") -> str:
+        """Create an empty Material Function asset. Build its graph afterwards with
+        add_material_expression and connect_material_expressions, then wire the
+        result to the function's output. path is a content folder, e.g.
+        '/Game/Materials'. Save the asset once its graph is complete."""
+        return _exec(f"""
+import unreal
+fn_name = {_safe(name)}
+dest = {_safe(path)}
+asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+factory = unreal.MaterialFunctionFactoryNew()
+fn = asset_tools.create_asset(fn_name, dest, unreal.MaterialFunction, factory)
+if fn is None:
+    print("ERROR: Failed to create material function '" + fn_name + "' at " + dest)
+else:
+    unreal.EditorAssetLibrary.save_loaded_asset(fn)
+    print(f"Created {{fn.get_class().get_name()}} at {{fn.get_path_name()}}")
+""")
+
+    @mcp.tool()
+    def create_material_parameter_collection(name: str, path: str = "/Game",
+                                             scalar_parameters: str = "",
+                                             vector_parameters: str = "") -> str:
+        """Create a Material Parameter Collection asset. Materials read its values
+        globally through a CollectionParameter expression, and game code writes them
+        per world through GetParameterCollectionInstance. scalar_parameters and
+        vector_parameters are optional comma-separated names to seed; scalars default
+        to 0.0 and vectors to (0,0,0,0). path is a content folder."""
+        return _exec(f"""
+import unreal
+coll_name = {_safe(name)}
+dest = {_safe(path)}
+scalar_names = [s.strip() for s in {_safe(scalar_parameters)}.split(",") if s.strip()]
+vector_names = [s.strip() for s in {_safe(vector_parameters)}.split(",") if s.strip()]
+asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+factory = unreal.MaterialParameterCollectionFactoryNew()
+coll = asset_tools.create_asset(coll_name, dest, unreal.MaterialParameterCollection, factory)
+if coll is None:
+    print("ERROR: Failed to create parameter collection '" + coll_name + "' at " + dest)
+else:
+    if scalar_names:
+        scalars = []
+        for pn in scalar_names:
+            p = unreal.CollectionScalarParameter()
+            p.set_editor_property("parameter_name", pn)
+            p.set_editor_property("default_value", 0.0)
+            scalars.append(p)
+        coll.set_editor_property("scalar_parameters", scalars)
+    if vector_names:
+        vectors = []
+        for pn in vector_names:
+            p = unreal.CollectionVectorParameter()
+            p.set_editor_property("parameter_name", pn)
+            p.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+            vectors.append(p)
+        coll.set_editor_property("vector_parameters", vectors)
+    unreal.EditorAssetLibrary.save_loaded_asset(coll)
+    got_scalars = [str(n) for n in coll.get_scalar_parameter_names()]
+    got_vectors = [str(n) for n in coll.get_vector_parameter_names()]
+    print(f"Created {{coll.get_class().get_name()}} at {{coll.get_path_name()}}")
+    print(f"  scalars: {{got_scalars}}")
+    print(f"  vectors: {{got_vectors}}")
+""")
+
+    @mcp.tool()
     def get_material_expressions(material_path: str) -> str:
         """List all expression nodes in a material with their types.
 

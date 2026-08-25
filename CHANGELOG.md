@@ -6,6 +6,16 @@ All notable changes to BobBot are documented in this file.
 
 Phase 1 hardening of v1.5 + Phase 2 smarter context. Phase 1 fixes regressions and locks down trust boundaries. Phase 2 adds three new graph-reading tools, makes BobBot remember conventions across sessions, and gives vision-capable models a viewport screenshot after they edit the level.
 
+### Auto mode, chat scrolling, model picker
+
+- **Auto permission mode now actually auto.** Both permission hooks read `BOB_PERMISSION_MODE` (and the auto-approve checkboxes read `BOB_AUTO_APPROVE_*`) from the live process environment via `bob_platform.live_env`, not from `os.environ`. UE's embedded interpreter freezes `os.environ` at startup, so every mode flip after that was invisible to Python and Auto kept prompting. Same fix covers thinking, effort, budget, auth and API key, which were all read the same stale way.
+- **One path for the mode flip.** `FBobBotChatController::SetPermissionMode` persists the choice, republishes the env vars, tells the live SDK client, and clears an obsolete prompt. The chat pills and the Connect tab both call it. The Connect tab used to patch `os.environ` and never tell the SDK client at all.
+- **Chat follows new messages.** The chat log keeps a sticky bottom re-issued every tick instead of one `ScrollToEnd()` per message, which landed short because a message's wrapped text only reaches its real height on the next layout pass. Scrolling up releases the follow, scrolling back down or sending a message takes it again.
+- **Model picker rebuilt from a table**, with Fable added and Opus as the default. Adding a model is a row in `GModelChoices`.
+- **Thinking is Off or Adaptive.** The old On setting sent `{"type": "enabled", "budget_tokens": N}`, which current models reject with a 400. `BOB_THINKING_BUDGET` is no longer sent.
+- **Effort gains XHigh**, between High and Max.
+- **`/sdkupdate`** upgrades `claude-agent-sdk` in the venv on a worker thread. Plain install is a no-op once the package exists, which pinned the bundled Claude Code CLI, and that CLI is what resolves the model aliases the picker sends.
+
 ### Atomic perf signals to widen the audit search
 
 Concern: a single `audit_map_perf` orchestrator narrows what BobBot looks at to its hardcoded checks. Mitigation = pair it with **5 atomic signal tools** the agent composes freely. Each is a single-call probe over already-resident editor data; no asset loads.

@@ -40,12 +40,13 @@ FBobBotChatController::FBobBotChatController()
 			TotalSessionCost, SessionMessageCount, *FBobBotConfig::Get().ChatModel));
 	});
 
-	RegisterSlashCommand(TEXT("/model"), TEXT(" <sonnet|opus|haiku>"),
+	RegisterSlashCommand(TEXT("/model"), TEXT(" <fable|opus|sonnet|haiku>"),
 		TEXT("Switch model live (live-applied via SDK control protocol)"),
 		[this](const FString& Args)
 	{
 		FString ModelArg = Args.TrimStartAndEnd().ToLower();
-		if (ModelArg == BobBot::ModelNames::Sonnet || ModelArg == BobBot::ModelNames::Opus || ModelArg == BobBot::ModelNames::Haiku)
+		if (ModelArg == BobBot::ModelNames::Fable || ModelArg == BobBot::ModelNames::Opus
+			|| ModelArg == BobBot::ModelNames::Sonnet || ModelArg == BobBot::ModelNames::Haiku)
 		{
 			FBobBotConfig& Config = FBobBotConfig::Get();
 			Config.ChatModel = ModelArg;
@@ -56,16 +57,30 @@ FBobBotChatController::FBobBotChatController()
 		else
 		{
 			AddMessage(FBobBotChatMessage::ESender::System, FString::Printf(
-				TEXT("Current model: %s.  Usage: /model sonnet|opus|haiku"), *FBobBotConfig::Get().ChatModel));
+				TEXT("Current model: %s.  Usage: /model fable|opus|sonnet|haiku"), *FBobBotConfig::Get().ChatModel));
 		}
 	});
 
-	RegisterSlashCommand(TEXT("/effort"), TEXT(" <low|medium|high|max>"),
+	RegisterSlashCommand(TEXT("/sdkupdate"), TEXT(""),
+		TEXT("Upgrade claude-agent-sdk in the venv (restart to use the new CLI)"),
+		[this](const FString&)
+	{
+		// The CLI bundled in the SDK is what resolves the model aliases, so a
+		// pinned SDK means the picker cannot see a newly shipped model.
+		const bool bStarted = FBobBotPythonBridge::Get().ExecPythonCommand(
+			TEXT("import bob_bridge_launcher; bob_bridge_launcher.setup_upgrade_sdk_async()"));
+		AddMessage(FBobBotChatMessage::ESender::System, bStarted
+			? TEXT("Upgrading claude-agent-sdk. Watch the output log, then restart the editor.")
+			: TEXT("Could not reach Python to upgrade the SDK."));
+	});
+
+	RegisterSlashCommand(TEXT("/effort"), TEXT(" <low|medium|high|xhigh|max>"),
 		TEXT("Set effort level (applied on next message)"),
 		[this](const FString& Args)
 	{
 		FString Level = Args.TrimStartAndEnd().ToLower();
-		if (Level == TEXT("low") || Level == TEXT("medium") || Level == TEXT("high") || Level == TEXT("max"))
+		if (Level == TEXT("low") || Level == TEXT("medium") || Level == TEXT("high")
+			|| Level == TEXT("xhigh") || Level == TEXT("max"))
 		{
 			FBobBotConfig& Cfg = FBobBotConfig::Get();
 			Cfg.EffortLevel = Level;
@@ -78,7 +93,7 @@ FBobBotChatController::FBobBotChatController()
 		else
 		{
 			AddMessage(FBobBotChatMessage::ESender::System,
-				FString::Printf(TEXT("Current effort: %s.  Usage: /effort low|medium|high|max"),
+				FString::Printf(TEXT("Current effort: %s.  Usage: /effort low|medium|high|xhigh|max"),
 					*FBobBotConfig::Get().EffortLevel));
 		}
 	});
@@ -1385,6 +1400,29 @@ FString FBobBotChatController::ClassifyTool(const FString& ToolName)
 		return TEXT("modify");
 
 	return TEXT("code_exec"); // Unknown defaults to most restrictive
+}
+
+void FBobBotChatController::SetPermissionMode(EBobBotPermissionMode Mode)
+{
+	FBobBotConfig& Config = FBobBotConfig::Get();
+	Config.PermissionMode = Mode;
+	Config.Save();
+
+	// ApplyEnvironmentVars is what the Python hooks actually read (through
+	// bob_platform.live_env). Without it Auto keeps prompting, because
+	// os.environ in the embedded interpreter is frozen at startup.
+	Config.ApplyEnvironmentVars();
+
+	FBobBotPythonBridge::Get().ExecPythonCommand(*FString::Printf(
+		TEXT("import bob_chat; bob_chat.set_permission_mode('%s')"),
+		FBobBotConfig::PermissionModeToSdkString(Mode)));
+
+	// Python resolved any waiting approval future itself (_drain_pending), so
+	// drop the UI state rather than answering an id it no longer knows.
+	if (Mode != EBobBotPermissionMode::AskBeforeEdits)
+	{
+		ClearPendingApproval();
+	}
 }
 
 bool FBobBotChatController::IsToolAutoApproved(const FString& ToolName)

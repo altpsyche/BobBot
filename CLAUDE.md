@@ -19,7 +19,7 @@ When adding a new MCP tool, update **all four** catalogs in the same commit:
 
 The `list_tools` MCP tool then reports the runtime-registered set; agents should prefer that over the static lists.
 
-## Tools (214)
+## Tools (217)
 
 **Actors:** get_selected_actors, get_level_actors (optional class_filter), spawn_actor (class_path, x, y, z, yaw, pitch, roll), delete_selected_actors, get_actor_properties (actor_label), set_actor_property (actor_label, property_name, value)
 
@@ -27,7 +27,7 @@ The `list_tools` MCP tool then reports the runtime-registered set; agents should
 
 **Asset Operations:** rename_asset (old_path, new_path), duplicate_asset (source_path, dest_path), delete_asset (asset_path), move_asset (source_path, dest_folder), get_asset_references (asset_path), get_asset_dependencies (asset_path)
 
-**Materials:** add_material_expression (material_path, expression_type, x, y), connect_material_to_property (material_path, expression_name, output_name, property_name), get_material_expressions (material_path), get_material_graph (material_path), set_material_blend_mode (material_path, blend_mode), get_material_complexity (material_path)
+**Materials:** add_material_expression (material_path, expression_type, x, y), connect_material_to_property (material_path, expression_name, output_name, property_name), get_material_expressions (material_path), get_material_graph (material_path), set_material_blend_mode (material_path, blend_mode), get_material_complexity (material_path), connect_material_expressions (material_path, from_expression_name, from_output_name, to_expression_name, to_input_name), create_material_function (name, path), create_material_parameter_collection (name, path, scalar_parameters, vector_parameters)
 
 **Levels:** get_current_level, open_level (level_path), save_current_level
 

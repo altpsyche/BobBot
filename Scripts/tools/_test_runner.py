@@ -384,6 +384,8 @@ def run_tests(categories="all"):
         _run_memory_tests(test)
     if run_all or "material_graph" in selected:
         _run_material_graph_tests(test)
+    if run_all or "material_tools" in selected:
+        _run_material_tools_tests(test)
     if run_all or "blueprint_graph" in selected:
         _run_blueprint_graph_tests(test)
     if run_all or "auto_capture" in selected:
@@ -806,6 +808,94 @@ def _run_material_graph_tests(test):
             except Exception:
                 pass
     test("material_graph: scalar parameter round-trip", "material_graph", _t_create_and_inspect)
+
+
+# =========================================================================== #
+# Group 9 L2 — Material authoring tool round-trips
+#
+# Exercises the three APIs the new materials.py tools wrap:
+# connect_material_expressions, create_material_function, and
+# create_material_parameter_collection. Each creates a scratch asset, performs
+# the operation, reads the result back, and cleans up. Mirrors the tools'
+# underlying calls the same way _run_material_graph_tests mirrors
+# get_material_graph — the tool functions route through the MCP bridge (_exec)
+# and can't run inside this headless runner.
+# =========================================================================== #
+def _run_material_tools_tests(test):
+    mat_path = "/Game/_BobBot_Test_MatTools_Mat"
+    fn_path = "/Game/_BobBot_Test_MatTools_Fn"
+    mpc_path = "/Game/_BobBot_Test_MatTools_MPC"
+
+    def _cleanup(path):
+        try:
+            if unreal.EditorAssetLibrary.does_asset_exist(path):
+                unreal.EditorAssetLibrary.delete_asset(path)
+        except Exception:
+            pass
+
+    # 1. Wire expression to expression: a Constant feeds a Multiply's A input.
+    #    Read back via get_inputs_for_material_expression, which lists the nodes
+    #    feeding the target — the Constant must appear there.
+    def _t_connect_expressions():
+        try:
+            asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+            mat = asset_tools.create_asset("_BobBot_Test_MatTools_Mat", "/Game",
+                                           unreal.Material, unreal.MaterialFactoryNew())
+            if mat is None:
+                return False
+            mel = unreal.MaterialEditingLibrary
+            const = mel.create_material_expression(
+                mat, unreal.MaterialExpressionConstant, -300, 0)
+            mult = mel.create_material_expression(
+                mat, unreal.MaterialExpressionMultiply, 0, 0)
+            ok = mel.connect_material_expressions(const, "", mult, "A")
+            if not ok:
+                print("material_tools connect: connect_material_expressions returned False")
+                return False
+            feeders = [e.get_name() for e in (mel.get_inputs_for_material_expression(mat, mult) or []) if e]
+            print("material_tools connect: Multiply.A fed by " + str(feeders) +
+                  "; Constant = " + const.get_name())
+            return const.get_name() in feeders
+        finally:
+            _cleanup(mat_path)
+    test("material_tools: connect expression to expression", "material_tools", _t_connect_expressions)
+
+    # 2. Author a material function: create it, load it back, confirm the class.
+    def _t_create_function():
+        try:
+            asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+            fn = asset_tools.create_asset("_BobBot_Test_MatTools_Fn", "/Game",
+                                          unreal.MaterialFunction, unreal.MaterialFunctionFactoryNew())
+            if fn is None:
+                return False
+            loaded = unreal.EditorAssetLibrary.load_asset(fn_path)
+            cls = loaded.get_class().get_name() if loaded else "(none)"
+            print("material_tools function: created " + str(fn.get_path_name()) + " class=" + cls)
+            return isinstance(loaded, unreal.MaterialFunction)
+        finally:
+            _cleanup(fn_path)
+    test("material_tools: create material function", "material_tools", _t_create_function)
+
+    # 3. Make a parameter collection: create it, seed one scalar parameter, and
+    #    read the parameter names back off the asset.
+    def _t_create_collection():
+        try:
+            asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
+            coll = asset_tools.create_asset("_BobBot_Test_MatTools_MPC", "/Game",
+                                            unreal.MaterialParameterCollection,
+                                            unreal.MaterialParameterCollectionFactoryNew())
+            if coll is None:
+                return False
+            p = unreal.CollectionScalarParameter()
+            p.set_editor_property("parameter_name", "TestScalar")
+            p.set_editor_property("default_value", 0.25)
+            coll.set_editor_property("scalar_parameters", [p])
+            names = [str(n) for n in coll.get_scalar_parameter_names()]
+            print("material_tools collection: " + str(coll.get_path_name()) + " scalars=" + str(names))
+            return "TestScalar" in names
+        finally:
+            _cleanup(mpc_path)
+    test("material_tools: create parameter collection", "material_tools", _t_create_collection)
 
 
 # =========================================================================== #

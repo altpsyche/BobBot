@@ -5,8 +5,8 @@
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
+#include "BobBotChatController.h"
 
-class FBobBotChatController;
 class SBobBotWelcomeTab;
 class SBobBotConnectTab;
 class SBobBotChatTab;

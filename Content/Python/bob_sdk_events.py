@@ -14,6 +14,21 @@ import threading
 import traceback
 
 import bob_sdk_permissions
+import bob_platform
+
+
+# --------------------------------------------------------------------------- #
+# Permission mode
+# --------------------------------------------------------------------------- #
+def _permission_mode():
+    """The permission mode the panel currently shows.
+
+    C++ writes BOB_PERMISSION_MODE with setenv/SetEnvironmentVar every time the
+    artist flips the mode pill, which happens long after the embedded
+    interpreter froze os.environ. Reading os.environ here left both hooks stuck
+    on the mode BobBot booted with, so Auto still prompted for approval.
+    """
+    return bob_platform.live_env("BOB_PERMISSION_MODE", "")
 
 
 # --------------------------------------------------------------------------- #
@@ -75,13 +90,12 @@ async def _can_use_tool(tool_name, tool_input, context):
     """SDK can_use_tool callback. Auto-approve whitelisted categories.
     For everything else, show the approval UI and wait for user response.
     """
-    import os
     from claude_agent_sdk import PermissionResultAllow, PermissionResultDeny
 
     # In Auto mode (bypassPermissions), allow everything.
     # The callback may still fire because it was registered at client creation
     # time and permission mode changes don't remove it.
-    current_mode = os.environ.get("BOB_PERMISSION_MODE", "")
+    current_mode = _permission_mode()
     if current_mode == "edit_automatically":
         return PermissionResultAllow()
 
@@ -107,12 +121,11 @@ async def _on_permission_request(input_data, tool_use_id, context):
     """PermissionRequest hook — replaces Claude Code's terminal prompt for external MCP tools.
     Queues approval_request event for BobBot's Slate UI, blocks until user responds.
     """
-    import os
     tool_name = input_data.get("tool_name", "")
     tool_input = input_data.get("tool_input", {})
 
     # In Auto mode, allow everything (don't show approval UI)
-    current_mode = os.environ.get("BOB_PERMISSION_MODE", "")
+    current_mode = _permission_mode()
     if current_mode == "edit_automatically":
         return {"hookSpecificOutput": {
             "hookEventName": "PermissionRequest",
@@ -197,7 +210,7 @@ def _get_chat_timeout():
     Missing or set-but-empty BOB_CHAT_TIMEOUT (and non-positive values) mean
     'no cap'.
     """
-    raw = (os.environ.get("BOB_CHAT_TIMEOUT") or "").strip()
+    raw = (bob_platform.live_env("BOB_CHAT_TIMEOUT") or "").strip()
     try:
         val = int(raw)
         return val if val > 0 else None

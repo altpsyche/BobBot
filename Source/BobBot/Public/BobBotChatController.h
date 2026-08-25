@@ -5,6 +5,8 @@
 #include "CoreMinimal.h"
 #include "BobBotStatusMonitors.h"
 
+enum class EBobBotPermissionMode : uint8;
+
 /**
  * Chat message — top-level struct used by chat controller and UI.
  * Matches the persistence format exactly (ESender values 0-4).
@@ -94,6 +96,11 @@ public:
 	 *  cleanup). Prevents stale Approve/Deny clicks from firing
 	 *  set_permission_decision with an id Python no longer knows about. */
 	void ClearPendingApproval();
+
+	/** Flip the tool permission mode. The one path both tabs use: persists the
+	 *  choice, republishes the env vars the Python hooks read, tells the live
+	 *  SDK client, and drops a prompt the new mode makes obsolete. */
+	void SetPermissionMode(EBobBotPermissionMode Mode);
 	void Tick(float DeltaTime);
 
 	/** Add a system or error message from outside the controller (e.g. connect tab notifications). */

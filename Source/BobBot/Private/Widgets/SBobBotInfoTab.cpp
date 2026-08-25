@@ -64,6 +64,9 @@ static const FToolCategory GToolCategories[] =
 	{ TEXT("Materials"), {
 		{ TEXT("add_material_expression"), TEXT("material_path, expression_type, x, y") },
 		{ TEXT("connect_material_to_property"), TEXT("material_path, expression_name, output_name, property_name") },
+		{ TEXT("connect_material_expressions"), TEXT("material_path, from_expression_name, from_output_name, to_expression_name, to_input_name") },
+		{ TEXT("create_material_function"), TEXT("name, path") },
+		{ TEXT("create_material_parameter_collection"), TEXT("name, path, scalar_parameters, vector_parameters") },
 		{ TEXT("get_material_expressions"), TEXT("material_path") },
 		{ TEXT("get_material_complexity"), TEXT("material_path") },
 	}},

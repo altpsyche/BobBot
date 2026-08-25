@@ -883,16 +883,10 @@ FReply SBobBotConnectTab::HandleToggleAdvanced()
 // Permission mode
 FReply SBobBotConnectTab::HandlePermissionModeChanged(EBobBotPermissionMode Mode)
 {
-	FBobBotConfig& Config = FBobBotConfig::Get();
-	Config.PermissionMode = Mode;
-	Config.Save();
-	Config.ApplyEnvironmentVars();
-
-	const TCHAR* ModeStr = FBobBotConfig::PermissionModeToString(Mode);
-
-	FBobBotPythonBridge::Get().ExecPythonCommand(*FString::Printf(
-		TEXT("import os; os.environ['BOB_PERMISSION_MODE'] = '%s'"), ModeStr));
-
+	if (Controller)
+	{
+		Controller->SetPermissionMode(Mode);
+	}
 	return FReply::Handled();
 }
 

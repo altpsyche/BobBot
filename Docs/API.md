@@ -162,7 +162,7 @@ is_thinking()               # True while AI is responding
 interrupt()                 # Stop current response
 
 # Config
-set_model(name)             # "sonnet", "opus", "haiku" (live switch if connected)
+set_model(name)             # "fable", "opus", "sonnet", "haiku" (live switch if connected)
 get_model()                 # Current model name
 get_status()                # Dict with claude_found, model, sdk, session info
 get_session_cost()          # Running cost in USD
@@ -227,7 +227,6 @@ C++ settings reach Python through environment variables:
 | `BOB_CHAT_TIMEOUT` | `Config.ChatTimeoutSeconds` | `bob_sdk_client.py` |
 | `BOB_MAX_BUDGET` | `Config.MaxBudgetUsd` | `bob_sdk_client.py` |
 | `BOB_THINKING_MODE` | `Config.ThinkingMode` | `bob_sdk_client.py` |
-| `BOB_THINKING_BUDGET` | `Config.ThinkingBudget` | `bob_sdk_client.py` |
 | `BOB_EFFORT` | `Config.EffortLevel` | `bob_sdk_client.py` |
 | `BOB_AUTH_MODE` | `Config.AuthMode` | `bob_chat_sdk.py` |
 | `BOB_API_KEY` | `Config.ApiKey` | `bob_chat_sdk.py` |

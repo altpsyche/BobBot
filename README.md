@@ -13,7 +13,7 @@ Just type what you need:
 - "Build the lighting and tell me if there are any errors"
 - "Take a screenshot of the viewport"
 
-BobBot has 214 tools covering actors, assets, materials, levels, lighting, physics, animation, sequencer, Blueprints, UI widgets, VFX, AI, landscape, audio, perf inspection, and more. When the built-in tools don't cover something, it can run arbitrary Python against the live editor.
+BobBot has 217 tools covering actors, assets, materials, levels, lighting, physics, animation, sequencer, Blueprints, UI widgets, VFX, AI, landscape, audio, perf inspection, and more. When the built-in tools don't cover something, it can run arbitrary Python against the live editor.
 
 ## Install
 

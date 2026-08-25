@@ -151,6 +151,7 @@ void SBobBotChatTab::Construct(const FArguments& InArgs)
 		+ SVerticalBox::Slot().FillHeight(1.f)
 		[
 			SAssignNew(ChatScrollBox, SScrollBox)
+			.OnUserScrolled(this, &SBobBotChatTab::HandleUserScrolled)
 			+ SScrollBox::Slot() [ SAssignNew(ChatMessagesBox, SVerticalBox) ]
 		]
 
@@ -451,7 +452,7 @@ TSharedRef<SWidget> SBobBotChatTab::BuildPermissionDropdown()
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(FMargin(12, 6))
-				.OnClicked_Lambda([this]() { FBobBotConfig::Get().PermissionMode = EBobBotPermissionMode::Plan; FBobBotConfig::Get().Save(); FBobBotConfig::Get().ApplyEnvironmentVars(); FBobBotPythonBridge::Get().ExecPythonCommand(TEXT("import bob_chat; bob_chat.set_permission_mode('plan')")); if (Controller) Controller->ClearPendingApproval(); return FReply::Handled(); })
+				.OnClicked_Lambda([this]() { if (Controller) Controller->SetPermissionMode(EBobBotPermissionMode::Plan); return FReply::Handled(); })
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("PlanOpt", "Plan")).Font(BobBot::Theme::FontDropdownTitle()).ColorAndOpacity(FSlateColor(BobBot::Colors::Yellow)) ]
@@ -461,7 +462,7 @@ TSharedRef<SWidget> SBobBotChatTab::BuildPermissionDropdown()
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(FMargin(12, 6))
-				.OnClicked_Lambda([this]() { FBobBotConfig::Get().PermissionMode = EBobBotPermissionMode::AskBeforeEdits; FBobBotConfig::Get().Save(); FBobBotConfig::Get().ApplyEnvironmentVars(); FBobBotPythonBridge::Get().ExecPythonCommand(TEXT("import bob_chat; bob_chat.set_permission_mode('default')")); if (Controller) Controller->ClearPendingApproval(); return FReply::Handled(); })
+				.OnClicked_Lambda([this]() { if (Controller) Controller->SetPermissionMode(EBobBotPermissionMode::AskBeforeEdits); return FReply::Handled(); })
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("AskOpt", "Ask before edits")).Font(BobBot::Theme::FontDropdownTitle()).ColorAndOpacity(FSlateColor(BobBot::Colors::Blue)) ]
@@ -471,7 +472,7 @@ TSharedRef<SWidget> SBobBotChatTab::BuildPermissionDropdown()
 			+ SVerticalBox::Slot().AutoHeight()
 			[
 				SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(FMargin(12, 6))
-				.OnClicked_Lambda([this]() { FBobBotConfig::Get().PermissionMode = EBobBotPermissionMode::EditAutomatically; FBobBotConfig::Get().Save(); FBobBotConfig::Get().ApplyEnvironmentVars(); FBobBotPythonBridge::Get().ExecPythonCommand(TEXT("import bob_chat; bob_chat.set_permission_mode('bypassPermissions')")); if (Controller) Controller->ClearPendingApproval(); return FReply::Handled(); })
+				.OnClicked_Lambda([this]() { if (Controller) Controller->SetPermissionMode(EBobBotPermissionMode::EditAutomatically); return FReply::Handled(); })
 				[
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("AutoOpt", "Auto")).Font(BobBot::Theme::FontDropdownTitle()).ColorAndOpacity(FSlateColor(BobBot::Colors::BotGreen)) ]
@@ -482,11 +483,74 @@ TSharedRef<SWidget> SBobBotChatTab::BuildPermissionDropdown()
 }
 
 // =========================================================================== //
-// BuildModelDropdown -- Sonnet / Opus / Haiku model picker
+// BuildModelDropdown -- model picker, one row per entry in GModelChoices
 // =========================================================================== //
+
+namespace
+{
+	/** One row of the model picker. Adding a model is a row here, nothing else. */
+	struct FBobBotModelChoice
+	{
+		const TCHAR* Alias;
+		const TCHAR* Label;
+		const TCHAR* Description;
+	};
+
+	// Ordered most capable first. Aliases, so each row follows the tier as new
+	// models ship instead of naming a version that ages out.
+	const FBobBotModelChoice GModelChoices[] = {
+		{ BobBot::ModelNames::Fable,  TEXT("Fable"),  TEXT("Most capable, long agentic runs, highest cost") },
+		{ BobBot::ModelNames::Opus,   TEXT("Opus"),   TEXT("Best for complex editor work") },
+		{ BobBot::ModelNames::Sonnet, TEXT("Sonnet"), TEXT("Fast, balanced, good default") },
+		{ BobBot::ModelNames::Haiku,  TEXT("Haiku"),  TEXT("Fastest, cheapest, simple tasks") },
+	};
+
+	FString ModelLabelFor(const FString& Alias)
+	{
+		for (const FBobBotModelChoice& Choice : GModelChoices)
+		{
+			if (Alias == Choice.Alias)
+			{
+				return Choice.Label;
+			}
+		}
+		return Alias;
+	}
+}
 
 TSharedRef<SWidget> SBobBotChatTab::BuildModelDropdown()
 {
+	TSharedRef<SVerticalBox> Menu = SNew(SVerticalBox);
+
+	for (const FBobBotModelChoice& Choice : GModelChoices)
+	{
+		const FString Alias = Choice.Alias;
+		Menu->AddSlot().AutoHeight()
+		[
+			SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(FMargin(12, 6))
+			.OnClicked_Lambda([Alias]() {
+				FBobBotConfig::Get().ChatModel = Alias;
+				FBobBotConfig::Get().Save();
+				FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_model"), *Alias);
+				return FReply::Handled();
+			})
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(Choice.Label))
+					.Font(BobBot::Theme::FontDropdownTitle())
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(Choice.Description))
+					.Font(BobBot::Theme::FontCaption())
+					.ColorAndOpacity(FSlateColor(BobBot::Colors::DimGray))
+				]
+			]
+		];
+	}
+
 	return SNew(SComboButton)
 		.ButtonStyle(FCoreStyle::Get(), "NoBorder")
 		.ContentPadding(FMargin(6, 2))
@@ -496,59 +560,14 @@ TSharedRef<SWidget> SBobBotChatTab::BuildModelDropdown()
 		[
 			SNew(STextBlock)
 			.Text_Lambda([]() {
-				FString M = FBobBotConfig::Get().ChatModel;
-				if (M == BobBot::ModelNames::Opus) return LOCTEXT("OpusLabel", "Opus");
-				if (M == BobBot::ModelNames::Haiku) return LOCTEXT("HaikuLabel", "Haiku");
-				return LOCTEXT("SonnetLabel", "Sonnet");
+				return FText::FromString(ModelLabelFor(FBobBotConfig::Get().ChatModel));
 			})
 			.Font(BobBot::Theme::FontSmall())
 			.ColorAndOpacity(FSlateColor(BobBot::Colors::DimGray))
 		]
 		.MenuContent()
 		[
-			SNew(SVerticalBox)
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(FMargin(12, 6))
-				.OnClicked_Lambda([this]() {
-					FBobBotConfig::Get().ChatModel = BobBot::ModelNames::Sonnet; FBobBotConfig::Get().Save();
-					FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_model"), BobBot::ModelNames::Sonnet);
-					return FReply::Handled();
-				})
-				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("SonnetOpt", "Sonnet")).Font(BobBot::Theme::FontDropdownTitle()) ]
-					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("SonnetDesc", "Fast, balanced performance")).Font(BobBot::Theme::FontCaption()).ColorAndOpacity(FSlateColor(BobBot::Colors::DimGray)) ]
-				]
-			]
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(FMargin(12, 6))
-				.OnClicked_Lambda([this]() {
-					FBobBotConfig::Get().ChatModel = BobBot::ModelNames::Opus; FBobBotConfig::Get().Save();
-					FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_model"), BobBot::ModelNames::Opus);
-					return FReply::Handled();
-				})
-				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("OpusOpt", "Opus")).Font(BobBot::Theme::FontDropdownTitle()) ]
-					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("OpusDesc", "Most capable, best for complex tasks")).Font(BobBot::Theme::FontCaption()).ColorAndOpacity(FSlateColor(BobBot::Colors::DimGray)) ]
-				]
-			]
-			+ SVerticalBox::Slot().AutoHeight()
-			[
-				SNew(SButton).ButtonStyle(FCoreStyle::Get(), "NoBorder").ContentPadding(FMargin(12, 6))
-				.OnClicked_Lambda([this]() {
-					FBobBotConfig::Get().ChatModel = BobBot::ModelNames::Haiku; FBobBotConfig::Get().Save();
-					FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_model"), BobBot::ModelNames::Haiku);
-					return FReply::Handled();
-				})
-				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("HaikuOpt", "Haiku")).Font(BobBot::Theme::FontDropdownTitle()) ]
-					+ SVerticalBox::Slot().AutoHeight() [ SNew(STextBlock).Text(LOCTEXT("HaikuDesc", "Fastest, cheapest, simple tasks")).Font(BobBot::Theme::FontCaption()).ColorAndOpacity(FSlateColor(BobBot::Colors::DimGray)) ]
-				]
-			]
+			Menu
 		];
 }
 
@@ -591,13 +610,6 @@ TSharedRef<SWidget> SBobBotChatTab::BuildSettingsPopover()
 						.OnCheckStateChanged_Lambda([](ECheckBoxState) { FBobBotConfig::Get().ThinkingMode = TEXT("disabled"); FBobBotConfig::Get().Save(); FBobBotConfig::Get().ApplyEnvironmentVars(); FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_thinking_mode"), TEXT("disabled")); })
 						[ SNew(STextBlock).Text(LOCTEXT("ThOff", "Off")).Font(BobBot::Theme::FontSmall()).Margin(FMargin(6, 2)) ]
 					]
-					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 2, 0)
-					[
-						SNew(SCheckBox).Style(FAppStyle::Get(), "ToggleButtonCheckbox")
-						.IsChecked_Lambda([]() { return FBobBotConfig::Get().ThinkingMode == TEXT("enabled") ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
-						.OnCheckStateChanged_Lambda([](ECheckBoxState) { FBobBotConfig::Get().ThinkingMode = TEXT("enabled"); FBobBotConfig::Get().Save(); FBobBotConfig::Get().ApplyEnvironmentVars(); FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_thinking_mode"), TEXT("enabled")); })
-						[ SNew(STextBlock).Text(LOCTEXT("ThOn", "On")).Font(BobBot::Theme::FontSmall()).Margin(FMargin(6, 2)) ]
-					]
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
 						SNew(SCheckBox).Style(FAppStyle::Get(), "ToggleButtonCheckbox")
@@ -635,6 +647,13 @@ TSharedRef<SWidget> SBobBotChatTab::BuildSettingsPopover()
 						.IsChecked_Lambda([]() { return FBobBotConfig::Get().EffortLevel == TEXT("high") ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
 						.OnCheckStateChanged_Lambda([](ECheckBoxState) { FBobBotConfig::Get().EffortLevel = TEXT("high"); FBobBotConfig::Get().Save(); FBobBotConfig::Get().ApplyEnvironmentVars(); FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_effort"), TEXT("high")); })
 						[ SNew(STextBlock).Text(LOCTEXT("EfHigh", "High")).Font(BobBot::Theme::FontSmall()).Margin(FMargin(6, 2)) ]
+					]
+					+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 2, 0)
+					[
+						SNew(SCheckBox).Style(FAppStyle::Get(), "ToggleButtonCheckbox")
+						.IsChecked_Lambda([]() { return FBobBotConfig::Get().EffortLevel == TEXT("xhigh") ? ECheckBoxState::Checked : ECheckBoxState::Unchecked; })
+						.OnCheckStateChanged_Lambda([](ECheckBoxState) { FBobBotConfig::Get().EffortLevel = TEXT("xhigh"); FBobBotConfig::Get().Save(); FBobBotConfig::Get().ApplyEnvironmentVars(); FBobBotPythonBridge::Get().ExecCallWithString(TEXT("bob_chat"), TEXT("set_effort"), TEXT("xhigh")); })
+						[ SNew(STextBlock).Text(LOCTEXT("EfXHigh", "XHigh")).Font(BobBot::Theme::FontSmall()).Margin(FMargin(6, 2)) ]
 					]
 					+ SHorizontalBox::Slot().AutoWidth()
 					[
@@ -734,6 +753,11 @@ FReply SBobBotChatTab::OnSendClicked()
 	if (Message.IsEmpty()) return FReply::Handled();
 
 	CommandInput->SetText(FText::GetEmpty());
+
+	// Sending is the artist asking to watch the answer, so take the pin back
+	// even if they had scrolled up to read something older.
+	bStickToBottom = true;
+
 	Controller->SendMessage(Message);
 	return FReply::Handled();
 }
@@ -1444,8 +1468,7 @@ void SBobBotChatTab::RebuildChatMessages()
 		];
 	}
 
-	if (ChatScrollBox.IsValid())
-		ChatScrollBox->ScrollToEnd();
+	// Sticky bottom does the scrolling from Tick, see bStickToBottom.
 }
 
 // =========================================================================== //
@@ -1645,6 +1668,35 @@ void SBobBotChatTab::UpdateThinkingIndicator()
 }
 
 // =========================================================================== //
+// Scrolling
+// =========================================================================== //
+
+void SBobBotChatTab::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
+{
+	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+
+	if (bStickToBottom && ChatScrollBox.IsValid())
+	{
+		ChatScrollBox->ScrollToEnd();
+	}
+}
+
+void SBobBotChatTab::HandleUserScrolled(float ScrollOffset)
+{
+	if (!ChatScrollBox.IsValid())
+	{
+		return;
+	}
+
+	// Only a real wheel or drag reaches here, never the sticky ScrollToEnd
+	// above. Reading a message up the log releases the pin; coming back to the
+	// bottom takes it again. The threshold covers the fractional offset left
+	// by wrapped text still settling.
+	const float End = ChatScrollBox->GetScrollOffsetOfEnd();
+	bStickToBottom = ScrollOffset >= End - BobBot::Chat::StickToBottomSlackPx;
+}
+
+// =========================================================================== //
 // Delegate handlers
 // =========================================================================== //
 
@@ -1664,9 +1716,6 @@ void SBobBotChatTab::OnMessageAdded(const FBobBotChatMessage& Msg)
 		[
 			BuildChatMessageWidget(Msg)
 		];
-
-		if (ChatScrollBox.IsValid())
-			ChatScrollBox->ScrollToEnd();
 	}
 }
 

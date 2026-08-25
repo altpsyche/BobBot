@@ -38,12 +38,17 @@ Tools that are auto-approved (based on the category settings above) run silently
 
 ## Models
 
-Switch from the Chat tab toolbar or with `/model`.
+Switch from the Chat tab toolbar or with `/model`. These are Claude Code
+aliases, not API model ids: the CLI bundled in claude-agent-sdk resolves each
+one to the current model in that tier. That is also why the picker can look
+stale after a new model ships. Run `/sdkupdate` and restart the editor to move
+the bundled CLI forward.
 
 | Model | Strengths |
 |-------|-----------|
-| **Sonnet** | Fast, balanced. Good default. |
-| **Opus** | Most capable. Best for complex tasks (full level setup, Blueprint systems). |
+| **Fable** | Most capable. Long agentic runs. Highest cost. |
+| **Opus** | Best for complex editor work (full level setup, Blueprint systems). Default. |
+| **Sonnet** | Fast, balanced. |
 | **Haiku** | Fastest and cheapest. Simple tasks only. |
 
 ## Thinking and effort
@@ -51,14 +56,17 @@ Switch from the Chat tab toolbar or with `/model`.
 Accessible from the gear icon in the Chat tab toolbar, or via slash commands.
 
 **Extended thinking** gives the AI time to reason before responding:
-- **Off**: default, fastest responses
-- **On**: enables a thinking budget (default 10,000 tokens)
-- **Adaptive**: the AI decides when thinking is useful
+- **Off**: fastest responses
+- **Adaptive**: the AI decides when thinking is useful (default)
+
+There is no fixed thinking budget any more. Current models reject one, so the
+old On setting now behaves as Adaptive.
 
 **Effort level** controls how thorough the AI is:
 - **Low**: quick, surface-level answers
 - **Medium**: balanced
 - **High**: detailed, considers edge cases (default)
+- **XHigh**: for hard coding and agentic work
 - **Max**: exhaustive, uses full context
 
 ## Cost budget
@@ -75,9 +83,10 @@ Type these in the chat input.
 |---------|-------------|
 | `/clear` | Clear current conversation |
 | `/cost` | Show session cost, message count, model |
-| `/model sonnet\|opus\|haiku` | Switch model |
-| `/effort low\|medium\|high\|max` | Set effort level |
-| `/thinking on\|off\|adaptive` | Toggle extended thinking |
+| `/model fable\|opus\|sonnet\|haiku` | Switch model |
+| `/effort low\|medium\|high\|xhigh\|max` | Set effort level |
+| `/thinking off\|adaptive` | Toggle extended thinking |
+| `/sdkupdate` | Upgrade claude-agent-sdk in the venv |
 | `/new` | Start a new conversation |
 | `/chats` | List all saved conversations |
 | `/rename <title>` | Rename the current conversation |

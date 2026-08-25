@@ -163,6 +163,19 @@ const TCHAR* FBobBotConfig::PermissionModeToString(EBobBotPermissionMode Mode)
 	}
 }
 
+const TCHAR* FBobBotConfig::PermissionModeToSdkString(EBobBotPermissionMode Mode)
+{
+	// The SDK's own vocabulary. AskBeforeEdits maps to "default" rather than
+	// "acceptEdits" because acceptEdits auto-approves MCP tools too, which is
+	// exactly what Ask mode exists to prevent.
+	switch (Mode)
+	{
+	case EBobBotPermissionMode::Plan:              return TEXT("plan");
+	case EBobBotPermissionMode::AskBeforeEdits:    return TEXT("default");
+	default:                                       return TEXT("bypassPermissions");
+	}
+}
+
 void FBobBotConfig::ApplyEnvironmentVars() const
 {
 	FPlatformMisc::SetEnvironmentVar(TEXT("BOB_MCP_PORT"), *FString::FromInt(Port));

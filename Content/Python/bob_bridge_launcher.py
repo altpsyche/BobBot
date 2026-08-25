@@ -409,14 +409,18 @@ def setup_create_venv():
         return {"ok": False, "message": str(e)}
 
 
-def _run_pip_install(package_spec, timeout=120):
+def _run_pip_install(package_spec, timeout=120, upgrade=False):
     """Run pip install for a package. Returns {ok: bool, message: str}."""
     venv_pip = _get_venv_pip()
     if not os.path.isfile(venv_pip):
         return {"ok": False, "message": "Venv pip not found — create venv first"}
+    args = [venv_pip, "install"]
+    if upgrade:
+        args.append("--upgrade")
+    args.append(package_spec)
     try:
         result = subprocess.run(
-            [venv_pip, "install", package_spec],
+            args,
             capture_output=True, text=True, timeout=timeout,
             **bob_platform.subprocess_kwargs(),
         )
@@ -435,6 +439,33 @@ def setup_install_mcp():
 def setup_install_sdk():
     """Install claude-agent-sdk into the venv. Returns dict with ok, message."""
     return _run_pip_install("claude-agent-sdk")
+
+
+def setup_upgrade_sdk():
+    """Upgrade claude-agent-sdk in the venv. Returns dict with ok, message.
+
+    Plain install is a no-op once the package is there, which pins the Claude
+    Code CLI bundled inside it. That CLI is what resolves the model aliases the
+    panel sends, so without this the picker can never see a newly shipped model.
+    The running editor keeps the old CLI: restart to pick up the new one.
+    """
+    result = _run_pip_install("claude-agent-sdk", timeout=300, upgrade=True)
+    if result.get("ok"):
+        result["message"] = "claude-agent-sdk upgraded. Restart the editor to use it."
+    return result
+
+
+def setup_upgrade_sdk_async():
+    """Start setup_upgrade_sdk on a worker thread and log the outcome.
+
+    pip can take minutes, and the caller is the game thread.
+    """
+    def _work():
+        result = setup_upgrade_sdk()
+        _log("SDK upgrade: {}".format(result.get("message", "no message")))
+
+    threading.Thread(target=_work, name="BobBotSdkUpgrade", daemon=True).start()
+    return {"ok": True, "message": "Upgrading claude-agent-sdk, watch the log."}
 
 
 def check_health():

@@ -8,7 +8,7 @@
 enum class EBobBotPermissionMode : uint8
 {
 	Plan,               // plan — read-only, BobBot suggests but doesn't execute
-	AskBeforeEdits,     // acceptEdits — allows reads, asks before writes/creates
+	AskBeforeEdits,     // default — allows reads, asks before writes/creates
 	EditAutomatically,  // bypassPermissions — BobBot does everything without asking
 };
 
@@ -38,6 +38,9 @@ public:
 	/** Convert a permission mode enum to its Python string representation. */
 	static const TCHAR* PermissionModeToString(EBobBotPermissionMode Mode);
 
+	/** Convert a permission mode enum to the Claude Agent SDK's own mode name. */
+	static const TCHAR* PermissionModeToSdkString(EBobBotPermissionMode Mode);
+
 	// --- Server Settings ---
 	int32 Port = 13579;
 	FString Host = TEXT("127.0.0.1");
@@ -62,16 +65,18 @@ public:
 	void RegenerateBridgeAuthToken();
 
 	// --- AI Chat Settings ---
-	FString ChatModel = TEXT("sonnet");  // BobBot::ModelNames::Sonnet / Opus / Haiku
+	FString ChatModel = TEXT("opus");  // A BobBot::ModelNames alias
 	EBobBotPermissionMode PermissionMode = EBobBotPermissionMode::AskBeforeEdits;
 	FString SystemPrompt;  // empty = use default from bob_chat.py
 	int32 ChatTimeoutSeconds = 300;
 	float MaxBudgetUsd = 5.0f;  // Per-message cost budget (0 = unlimited)
 
 	// --- Extended Thinking & Effort ---
-	FString ThinkingMode = TEXT("disabled");  // "disabled", "enabled", "adaptive"
-	int32 ThinkingBudget = 10000;             // Token budget for thinking (when enabled)
-	FString EffortLevel = TEXT("high");        // "low", "medium", "high", "max"
+	// "disabled" or "adaptive". "enabled" is a legacy value that now behaves as
+	// adaptive: current models reject a fixed thinking budget.
+	FString ThinkingMode = TEXT("adaptive");
+	int32 ThinkingBudget = 10000;             // Unused, kept so old INIs still load
+	FString EffortLevel = TEXT("high");        // "low", "medium", "high", "xhigh", "max"
 
 	// --- Auto-approve categories (AskBeforeEdits mode) ---
 	bool bAutoApproveReadOnly = true;    // get_*, search_*, is_*, list_*

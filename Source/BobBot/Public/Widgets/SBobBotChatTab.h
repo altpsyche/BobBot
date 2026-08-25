@@ -20,6 +20,9 @@ public:
 
 	void Construct(const FArguments& InArgs);
 
+	//~ SWidget
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
+
 private:
 	FBobBotChatController* Controller = nullptr;
 
@@ -32,6 +35,13 @@ private:
 	TSharedPtr<class SButton> StopButton;
 	TSharedPtr<class SVerticalBox> ChatListBox;
 	bool bWasThinking = false;
+
+	// Sticky bottom. A single ScrollToEnd() after adding a message lands short:
+	// the new widget wraps its text against a width it only learns on the next
+	// layout pass, so the content grows one frame after the scroll resolved.
+	// Re-issuing it every tick while pinned is what keeps the newest message in
+	// view. The user scrolling up releases the pin; scrolling back down takes it.
+	bool bStickToBottom = true;
 
 	// -- Chat header --
 	FText GetChatHeaderText() const;
@@ -69,6 +79,9 @@ private:
 	void RebuildChatMessages();
 	void RebuildChatList();
 	void UpdateThinkingIndicator();
+
+	// -- Scrolling --
+	void HandleUserScrolled(float ScrollOffset);
 
 	// -- Delegate handlers --
 	void OnMessageAdded(const FBobBotChatMessage& Msg);

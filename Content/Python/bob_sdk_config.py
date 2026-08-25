@@ -23,6 +23,17 @@ def _log_sdk(msg):
 
 
 # --------------------------------------------------------------------------- #
+# Environment reads
+# --------------------------------------------------------------------------- #
+# Every BOB_* value below is written by C++ (FBobBotConfig::ApplyEnvironmentVars)
+# AFTER the embedded interpreter started, so os.environ never sees a change made
+# from the panel. Read the live process environment instead. See
+# bob_platform.live_env.
+def _env(key, default=""):
+    return bob_platform.live_env(key, default)
+
+
+# --------------------------------------------------------------------------- #
 # Project root & working directory
 # --------------------------------------------------------------------------- #
 def _resolve_project_root():
@@ -36,7 +47,7 @@ def _resolve_project_root():
                 return root
     except Exception:
         pass
-    env_root = os.environ.get("BOB_PROJECT_ROOT", "")
+    env_root = _env("BOB_PROJECT_ROOT", "")
     if env_root:
         return os.path.normpath(env_root)
     return os.getcwd()
@@ -130,7 +141,11 @@ def get_default_prompt():
 # --------------------------------------------------------------------------- #
 # Model state
 # --------------------------------------------------------------------------- #
-_model = "sonnet"
+# Claude Code aliases, resolved by the bundled CLI to the current model in each
+# tier. Keep in step with BobBot::ModelNames and the panel's GModelChoices.
+_MODELS = ("fable", "opus", "sonnet", "haiku")
+
+_model = "opus"
 
 
 def get_model():
@@ -140,7 +155,9 @@ def get_model():
 def set_model(name):
     """Set model. If client is connected, switch live via SDK control protocol."""
     global _model
-    if name not in ("sonnet", "opus", "haiku"):
+    if name not in _MODELS:
+        _log_sdk("BobBot SDK: ignoring unknown model '{}' (known: {})".format(
+            name, ", ".join(_MODELS)))
         return
     _model = name
     # Live switch is handled by bob_chat_sdk facade (needs client + loop access)
@@ -279,7 +296,7 @@ def get_sdk_options_from_env():
     # "bypassPermissions" = everything auto-approved (Auto mode)
     # "plan" = read-only
     # Note: "acceptEdits" auto-approves file edits AND MCP tools, which is too permissive for Ask mode
-    bob_perm = os.environ.get("BOB_PERMISSION_MODE", "edit_automatically")
+    bob_perm = _env("BOB_PERMISSION_MODE", "edit_automatically")
     if bob_perm == "ask_before_edits":
         opts["permission_mode"] = "default"
     elif bob_perm == "plan":
@@ -289,24 +306,21 @@ def get_sdk_options_from_env():
     opts["bob_permission_mode"] = bob_perm
 
     # Thinking config
-    thinking_mode = os.environ.get("BOB_THINKING_MODE", "disabled")
-    if thinking_mode == "enabled":
-        budget = 10000
-        try:
-            budget = int(os.environ.get("BOB_THINKING_BUDGET", "10000"))
-        except (ValueError, TypeError):
-            pass
-        opts["thinking"] = {"type": "enabled", "budget_tokens": budget}
-    elif thinking_mode == "adaptive":
+    # Every model the panel offers is 4.6 or later, and those reject
+    # {"type": "enabled", "budget_tokens": N} with a 400. Adaptive thinking is
+    # the replacement, so "enabled" and "adaptive" both mean adaptive here and
+    # BOB_THINKING_BUDGET is no longer sent.
+    thinking_mode = _env("BOB_THINKING_MODE", "disabled")
+    if thinking_mode in ("enabled", "adaptive"):
         opts["thinking"] = {"type": "adaptive"}
 
     # Effort control
-    effort = os.environ.get("BOB_EFFORT", "")
-    if effort in ("low", "medium", "high", "max"):
+    effort = _env("BOB_EFFORT", "")
+    if effort in ("low", "medium", "high", "xhigh", "max"):
         opts["effort"] = effort
 
     # Cost budget
-    max_budget = os.environ.get("BOB_MAX_BUDGET", "")
+    max_budget = _env("BOB_MAX_BUDGET", "")
     if max_budget:
         try:
             opts["max_budget_usd"] = float(max_budget)
@@ -314,19 +328,19 @@ def get_sdk_options_from_env():
             pass
 
     # Fallback model
-    fallback = os.environ.get("BOB_FALLBACK_MODEL", "")
+    fallback = _env("BOB_FALLBACK_MODEL", "")
     if fallback:
         opts["fallback_model"] = fallback
 
     # Disallowed tools
-    blocked = os.environ.get("BOB_DISALLOWED_TOOLS", "")
+    blocked = _env("BOB_DISALLOWED_TOOLS", "")
     if blocked:
         opts["disallowed_tools"] = [t.strip() for t in blocked.split(",") if t.strip()]
 
     # Additional directories. Accept ';' (the convention used elsewhere in
     # BobBot) and, on Unix, the platform path separator ':' — but not by
     # blindly splitting on ':', which would shred an absolute Windows path.
-    extra_dirs = os.environ.get("BOB_ADD_DIRS", "")
+    extra_dirs = _env("BOB_ADD_DIRS", "")
     if extra_dirs:
         parts = extra_dirs.split(";")
         if len(parts) == 1 and os.pathsep != ";" and os.pathsep in extra_dirs:
@@ -334,11 +348,11 @@ def get_sdk_options_from_env():
         opts["extra_add_dirs"] = [d.strip() for d in parts if d.strip()]
 
     # Beta features (1M context)
-    if os.environ.get("BOB_BETA_1M_CONTEXT") == "1":
+    if _env("BOB_BETA_1M_CONTEXT") == "1":
         opts["betas"] = ["interleaved-thinking", "extended-context"]
 
     # Task budget (token-paced execution)
-    task_budget_str = os.environ.get("BOB_TASK_BUDGET", "")
+    task_budget_str = _env("BOB_TASK_BUDGET", "")
     if task_budget_str:
         try:
             opts["task_budget"] = {"total": int(task_budget_str)}
@@ -346,7 +360,7 @@ def get_sdk_options_from_env():
             pass
 
     # Max turns safety limit
-    max_turns_str = os.environ.get("BOB_MAX_TURNS", "")
+    max_turns_str = _env("BOB_MAX_TURNS", "")
     if max_turns_str:
         try:
             opts["max_turns"] = int(max_turns_str)
@@ -354,7 +368,7 @@ def get_sdk_options_from_env():
             pass
 
     # Chat/response timeout (seconds) — consumed by the client's response wait.
-    timeout_str = (os.environ.get("BOB_CHAT_TIMEOUT") or "").strip()
+    timeout_str = (_env("BOB_CHAT_TIMEOUT") or "").strip()
     if timeout_str:
         try:
             opts["chat_timeout"] = int(timeout_str)
@@ -376,14 +390,14 @@ def get_auth_env_from_env():
     Returns {} for subscription auth (the bundled CLI uses the logged-in
     session). Only populated when the user selected API-key/Bedrock/Vertex auth.
     """
-    auth_mode = (os.environ.get("BOB_AUTH_MODE") or "").strip()
+    auth_mode = (_env("BOB_AUTH_MODE") or "").strip()
     if auth_mode != "api_key":
         return {}
 
-    provider = (os.environ.get("BOB_API_PROVIDER") or "anthropic").strip() or "anthropic"
-    api_key = (os.environ.get("BOB_API_KEY") or "").strip()
-    region = (os.environ.get("BOB_API_REGION") or "").strip()
-    project_id = (os.environ.get("BOB_API_PROJECT_ID") or "").strip()
+    provider = (_env("BOB_API_PROVIDER") or "anthropic").strip() or "anthropic"
+    api_key = (_env("BOB_API_KEY") or "").strip()
+    region = (_env("BOB_API_REGION") or "").strip()
+    project_id = (_env("BOB_API_PROJECT_ID") or "").strip()
 
     env = {}
     if provider == "bedrock":

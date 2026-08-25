@@ -1,6 +1,6 @@
 # MCP Tool Reference
 
-BobBot has 214 MCP tools organized by category. You don't call these directly. BobBot picks the right tool based on what you ask.
+BobBot has 217 MCP tools organized by category. You don't call these directly. BobBot picks the right tool based on what you ask.
 
 > **Live catalog:** call the `list_tools` MCP tool for the runtime-authoritative list. The tables below are best-effort docs and may lag.
 
@@ -37,12 +37,15 @@ For the plugin's C++ and Python API, see [API.md](API.md). For Blueprint editing
 | `get_asset_references` | `asset_path` | Find all assets that reference this one |
 | `get_asset_dependencies` | `asset_path` | Find all assets this one depends on |
 
-## Materials (4)
+## Materials (7)
 
 | Tool | Parameters | What it does |
 |------|-----------|-------------|
 | `add_material_expression` | `material_path, expression_type, x, y` | Add a node to a material graph |
 | `connect_material_to_property` | `material_path, expression_name, output_name, property_name` | Wire a node output to a material property |
+| `connect_material_expressions` | `material_path, from_expression_name, from_output_name, to_expression_name, to_input_name` | Wire one node's output to another node's input |
+| `create_material_function` | `name, path` | Create an empty Material Function asset |
+| `create_material_parameter_collection` | `name, path, scalar_parameters, vector_parameters` | Create a Material Parameter Collection, optionally seeded with named parameters |
 | `get_material_expressions` | `material_path` | List all nodes in a material |
 | `get_material_complexity` | `material_path` | Compact perf summary: expression count + COMPLEX/OVERCOMPLEX flag |
 

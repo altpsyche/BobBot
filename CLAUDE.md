@@ -156,4 +156,4 @@ Material properties: MP_BaseColor, MP_Metallic, MP_Specular, MP_Roughness, MP_No
 - After modifying, spawning, or moving actors, call capture_viewport() to see the result. If something looks wrong (e.g. clipping, wrong position), self-correct.
 - When a tool fails, use get_output_log(20) to see what went wrong.
 - Variables persist across execute_unreal_python calls within a session.
-- Tools use dual-path implementations: modern API where available, BobBotLib/Python fallback on older UE versions. All 200 tools work on UE 5.4+.
+- Tools use dual-path implementations: modern API where available, BobBotLib/Python fallback on older UE versions. Every tool works on UE 5.4+.
